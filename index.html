@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Calistenia Randomizer</title><meta name="theme-color" content="#14202B">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#14202B;--pn:#1D2D3B;--tx:#E9EEF2;--mt:#8FA3B3;--ac:#F2C230;--bad:#E4572E;font-family:"Arial Narrow","Roboto Condensed",system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--tx);min-height:100vh;padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom));max-width:520px;margin:auto;font-size:18px;line-height:1.4}
+h1{font-size:20px;margin:0 0 10px;letter-spacing:.02em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{background:var(--pn);border-radius:8px;padding:4px 10px;font-size:15px;color:var(--mt)}.chip b{color:var(--tx)}
+.card{background:var(--pn);border-radius:14px;padding:18px;text-align:center}
+.card h2{font-size:34px;margin:2px 0 0;line-height:1.1}
+.m{color:var(--mt);margin:0 0 4px}.w{color:var(--ac)}
+.t{font-family:"Arial Black",Impact,system-ui,sans-serif;font-size:112px;line-height:1;color:var(--ac);margin:10px 0 14px;font-variant-numeric:tabular-nums}
+.card.pen .t,.card.pen .m{color:var(--bad)}
+.b{display:block;width:100%;border:0;border-radius:12px;padding:16px;margin-top:10px;font:inherit;font-weight:700;font-size:20px;background:var(--ac);color:#14202B;cursor:pointer}
+.b.ok{background:#3DBE7A}.b.no{background:var(--bad);color:#fff}.b.g{background:transparent;color:var(--tx);border:2px solid var(--ac)}.b.s{background:transparent;color:var(--mt);font-size:16px;font-weight:400}
+.b:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.row{display:flex;gap:10px}.row .b{margin-top:10px}
+details{background:var(--pn);border-radius:12px;padding:12px 14px;margin-top:14px}summary{cursor:pointer;font-weight:700}
+input{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:1px solid #3a4f61;background:var(--bg);color:var(--tx);font:inherit}
+label{display:block;margin:6px 0}label input{width:auto;margin-right:8px}
+ul{padding-left:20px;margin:8px 0;color:var(--mt);font-size:16px}.sm{font-size:15px;color:var(--mt)}
+</style></head><body>
+<h1>Calistenia Randomizer</h1>
+<div class="chips" id="st"></div>
+<div id="main"></div>
+<details><summary>Ejercicios desbloqueados</summary><ul id="un"></ul></details>
+<details><summary>Registro</summary><ul id="lg"></ul></details>
+<details><summary>Conexión con Archipelago</summary>
+<input id="ho" placeholder="Servidor (archipelago.gg:38281)" autocomplete="off">
+<input id="gm" value="Manual_Calistenia_Local" aria-label="Nombre del juego" autocomplete="off">
+<input id="sl" placeholder="Nombre de tu slot" autocomplete="off">
+<input id="pw" placeholder="Contraseña (si tiene)" type="password" autocomplete="off">
+<label><input type="checkbox" id="dl" checked>Activar DeathLink</label>
+<button class="b g" onclick="conn()">Conectar</button>
+<p class="sm" id="cs">Sin conexión. Estás en modo prueba.</p>
+<button class="b s" onclick="resetLocal()">Reiniciar partida de prueba</button>
+</details>
+<script>
+const $=id=>document.getElementById(id);
+const BOSS="Entrenamiento jefe",SHIELD="Escudo",ANIMO="Ánimo",LOC=i=>"Check "+i;let GAME="Manual_Calistenia_Local",N2I={},I2N={},L2I={},I2L={};
+const EX=[["Flexiones de rodillas","Empuje",30,1],["Flexiones","Empuje",30,0],["Flexiones diamante","Empuje",30,0],["Fondos en silla","Empuje",30,0],
+["Superman","Tirón",30,1],["Remo bajo la mesa","Tirón",30,0],["Dominadas en barra","Tirón",20,0],
+["Sentadillas","Piernas",40,1],["Zancadas","Piernas",40,0],["Sentadilla búlgara","Piernas",40,0],["Sentadilla pistol asistida","Piernas",30,0],
+["Plancha","Core",30,1],["Elevación de piernas","Core",30,0],["Mountain climbers","Core",30,0],["Hollow hold","Core",25,0],
+["Jumping jacks","Cardio",40,1],["Burpees","Cardio",30,0]].map(e=>({n:e[0],c:e[1],s:e[2],st:e[3],id:e[0]}));
+const MEDALS=["Empuje","Tirón","Piernas","Core"].map(c=>({c,id:"Medalla de "+c}));
+function itemName(id){const e=EX.find(x=>x.id===id);if(e)return "Desbloqueo: "+e.n;const m=MEDALS.find(x=>x.id===id);if(m)return "Medalla de "+m.c;
+ if(id===SHIELD)return "Escudo";if(id===ANIMO)return "Ánimo";return "Ítem de otro juego"}
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function fresh(){const r=[...EX.filter(e=>!e.st).map(e=>e.id),...MEDALS.map(m=>m.id),...Array(8).fill(SHIELD),...Array(16).fill(ANIMO)];
+ return{mode:"local",items:[],checked:[],used:0,pend:0,cur:null,queue:[],rewards:shuffle(r),won:false,log:[]}}
+function load(){try{return JSON.parse(localStorage.getItem("cal"))}catch(e){return null}}
+function save(){try{localStorage.setItem("cal",JSON.stringify(S))}catch(e){}}
+let S=load()||fresh(),ws=null,slot="",wl=null;const uid=Math.random().toString(36).slice(2);
+const cnt=id=>S.items.filter(x=>x===id).length,unlocked=()=>EX.filter(e=>e.st||cnt(e.id)>0);
+const medals=()=>MEDALS.filter(m=>cnt(m.id)>0).length,shields=()=>cnt(SHIELD)-S.used;
+const esc=s=>String(s).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+function log(t){S.log.unshift(t);S.log=S.log.slice(0,30)}
+function send(a){if(ws&&ws.readyState===1)ws.send(JSON.stringify(a))}
+function nextLoc(){for(let i=1;i<=40;i++)if(!S.checked.includes(LOC(i)))return LOC(i);return 0}
+function check(loc){if(S.checked.includes(loc))return;S.checked.push(loc);
+ if(S.mode==="local"&&loc!==BOSS){const r=S.rewards[+loc.slice(6)-1];S.items.push(r);log(loc+": "+itemName(r))}
+ else log(loc+" enviado");
+ if(L2I[loc]!==undefined)send([{cmd:"LocationChecks",locations:[L2I[loc]]}])}
+function pen(){const p=pick([["Plancha",30],["Sentadillas",30],["Jumping jacks",30]]);return{n:p[0],c:"Penalización",s:p[1],pen:1,end:0}}
+function draw(){if(S.cur||S.won)return;
+ if(S.pend>0){S.pend--;S.cur=pen()}else{const e=pick(unlocked());S.cur={n:e.n,c:e.c,s:e.s,end:0}}
+ render();save()}
+function startBoss(){S.queue=["Empuje","Tirón","Piernas","Core"].map(c=>{const e=pick(unlocked().filter(x=>x.c===c));return{n:e.n,c:"Jefe: "+c,s:e.s+15,boss:1,end:0}});
+ S.cur=S.queue.shift();render();save()}
+async function lock(){try{wl=await navigator.wakeLock.request("screen")}catch(e){}}
+function unlock(){try{wl&&wl.release()}catch(e){}wl=null}
+function go(){S.cur.end=Date.now()+S.cur.s*1000;S.cur.beeped=0;lock();render();save()}
+function beep(){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=880;o.connect(a.destination);o.start();o.stop(a.currentTime+.4)}catch(e){}}
+setInterval(()=>{const c=S.cur;if(!c||!c.end)return;const l=Math.ceil((c.end-Date.now())/1000),t=$("t");if(t)t.textContent=Math.max(l,0);
+ if(l<=0&&!c.beeped){c.beeped=1;beep();if(navigator.vibrate)navigator.vibrate([300,100,300])}},250);
+function fail(c){S.queue=[];
+ if(shields()>0){S.used++;log("Un escudo absorbió el fallo")}
+ else{log("Fallaste: "+c.n);if($("dl").checked)send([{cmd:"Bounce",tags:["DeathLink"],data:{time:Date.now()/1000,source:slot||"Local",cause:(slot||"Jugador")+" falló "+c.n}}]);S.cur=pen()}}
+function done(ok){const c=S.cur;if(!c)return;S.cur=null;unlock();
+ if(c.pen)log("Penalización cumplida");
+ else if(ok){
+  if(c.boss){if(S.queue.length){S.cur=S.queue.shift();log("Jefe: "+c.n+" superado")}
+   else{check(BOSS);S.won=true;send([{cmd:"StatusUpdate",status:30}]);log("Entrenamiento jefe completado")}}
+  else{const l=nextLoc();if(l)check(l);else log("No quedan checks")}}
+ else fail(c);
+ render();save()}
+function skipPen(){S.cur=null;unlock();log("Penalización omitida");render();save()}
+function resetLocal(){if(confirm("¿Borrar el progreso de esta partida?")){S=fresh();render();save()}}
+function render(){
+ $("st").innerHTML=`<span class="chip">Medallas <b>${medals()}/4</b></span><span class="chip">Escudos <b>${Math.max(shields(),0)}</b></span><span class="chip">Checks <b>${S.checked.filter(x=>x!==BOSS).length}/40</b></span><span class="chip"><b>${S.mode==="ap"?"Archipelago":"Modo prueba"}</b></span>`;
+ const c=S.cur;let h="";
+ if(S.won)h='<div class="card"><h2>Ganaste</h2><p class="m">Completaste el entrenamiento jefe. Meta enviada al servidor.</p></div>';
+ else if(!c){h='<div class="card"><p class="m">Descansa lo que necesites. Tú decides cuándo seguir.</p>';
+  if(S.pend)h+=`<p class="w">Tienes ${S.pend} penalización(es) de DeathLink.</p>`;
+  h+='<button class="b" onclick="draw()">Sortear ejercicio</button>';
+  if(medals()===4&&!S.checked.includes(BOSS))h+='<button class="b g" onclick="startBoss()">Empezar entrenamiento jefe</button>';
+  h+="</div>"}
+ else{h=`<div class="card${c.pen?" pen":""}"><p class="m">${esc(c.c)}</p><h2>${esc(c.n)}</h2><div id="t" class="t">${c.end?Math.max(Math.ceil((c.end-Date.now())/1000),0):c.s}</div>`;
+  if(!c.end)h+=`<button class="b" onclick="go()">Iniciar ${c.s} s</button>`;
+  else if(c.pen)h+='<button class="b ok" onclick="done(true)">Penalización cumplida</button>';
+  else h+='<div class="row"><button class="b ok" onclick="done(true)">Lo logré</button><button class="b no" onclick="done(false)">Fallé</button></div>';
+  if(c.pen)h+='<button class="b s" onclick="skipPen()">Omitir penalización</button>';
+  h+="</div>"}
+ $("main").innerHTML=h;
+ $("un").innerHTML=unlocked().map(e=>`<li>${esc(e.n)} (${e.c})</li>`).join("");
+ $("lg").innerHTML=S.log.map(x=>`<li>${esc(x)}</li>`).join("")||"<li>Sin eventos todavía.</li>"}
+function conn(){slot=$("sl").value.trim();GAME=$("gm").value.trim();let h=$("ho").value.trim();if(!h||!slot){$("cs").textContent="Escribe servidor y slot.";return}
+ if(!/^wss?:\/\//.test(h))h="wss://"+h;
+ try{ws=new WebSocket(h)}catch(e){$("cs").textContent="La dirección del servidor no es válida.";return}
+ $("cs").textContent="Conectando…";
+ ws.onerror=()=>{$("cs").textContent="No se pudo conectar. Revisa la dirección y que sea wss://."};
+ ws.onclose=()=>{if(S.mode==="ap")$("cs").textContent="Desconectado."};
+ ws.onmessage=e=>JSON.parse(e.data).forEach(handle)}
+function handle(m){switch(m.cmd){
+ case"RoomInfo":send([{cmd:"GetDataPackage",games:[GAME]}]);break;
+ case"DataPackage":{const g=(m.data.games||{})[GAME];if(!g||!g.item_name_to_id){$("cs").textContent="El servidor no tiene el juego "+GAME+". Revisa el nombre.";break}
+  N2I=g.item_name_to_id;L2I=g.location_name_to_id;I2N={};I2L={};for(const k in N2I)I2N[N2I[k]]=k;for(const k in L2I)I2L[L2I[k]]=k;
+  send([{cmd:"Connect",game:GAME,name:slot,password:$("pw").value,uuid:uid,version:{major:0,minor:5,patch:0,class:"Version"},items_handling:7,tags:$("dl").checked?["DeathLink"]:[],slot_data:false}]);break}
+ case"Connected":S.mode="ap";S.items=[];S.checked=(m.checked_locations||[]).map(l=>I2L[l]).filter(Boolean);$("cs").textContent="Conectado como "+slot;break;
+ case"ConnectionRefused":$("cs").textContent="Conexión rechazada: "+(m.errors||[]).join(", ");break;
+ case"ReceivedItems":if(m.index===0)S.items=[];m.items.forEach(i=>{const nm=I2N[i.item]||"Ítem de otro juego";S.items.push(nm);if(m.index>0)log("Recibido: "+itemName(nm))});break;
+ case"RoomUpdate":(m.checked_locations||[]).forEach(id=>{const l=I2L[id];if(l&&!S.checked.includes(l))S.checked.push(l)});break;
+ case"Bounce":if((m.tags||[]).includes("DeathLink")&&$("dl").checked&&m.data&&m.data.source!==slot){S.pend++;log("DeathLink: "+(m.data.cause||m.data.source))}break}
+ render();save()}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+render();
+</script></body></html>
